@@ -38,6 +38,8 @@ export function VideoPreview({ info, onConvert, converting, onReset }) {
   const [replaceAudioStartSec, setReplaceAudioStartSec] = useState(0)
   const [replaceAudioEndSec, setReplaceAudioEndSec] = useState('')
   const [loopVideoToReplaceAudio, setLoopVideoToReplaceAudio] = useState(false)
+  const [mixOriginalVideoAudio, setMixOriginalVideoAudio] = useState(false)
+  const [originalVideoAudioVolumePercent, setOriginalVideoAudioVolumePercent] = useState(20)
   const [overlayVideoText, setOverlayVideoText] = useState('')
   const [overlayTextColor, setOverlayTextColor] = useState('#ffffff')
   const [overlayStrokeColor, setOverlayStrokeColor] = useState('#101018')
@@ -131,6 +133,15 @@ export function VideoPreview({ info, onConvert, converting, onReset }) {
       ? { replace_audio_end_sec: Number(replaceAudioEndSec) }
       : {}),
     loop_video_to_replace_audio: loopVideoToReplaceAudio,
+    ...(replaceAudioFile
+      ? {
+          mix_original_video_audio: mixOriginalVideoAudio,
+          original_video_audio_volume_percent: Math.min(
+            100,
+            Math.max(0, Number(originalVideoAudioVolumePercent) || 0)
+          ),
+        }
+      : {}),
     ...(String(overlayVideoText).trim()
       ? {
           overlay_text: String(overlayVideoText).trim().slice(0, 500),
@@ -510,6 +521,39 @@ export function VideoPreview({ info, onConvert, converting, onReset }) {
                   <span className="text-sm text-[var(--text)]">Loop video to match audio length</span>
                 </label>
               </div>
+              {replaceAudioFile && (
+                <div className="mt-3 pt-3 border-t border-[var(--border)] space-y-2">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={mixOriginalVideoAudio}
+                      onChange={(e) => setMixOriginalVideoAudio(e.target.checked)}
+                      className="rounded border-[var(--border)] bg-[var(--surface)] text-indigo-500"
+                    />
+                    <span className="text-sm text-[var(--text)]">Also mix in original video sound</span>
+                  </label>
+                  {mixOriginalVideoAudio && (
+                    <label className="flex flex-col gap-1 max-w-xs">
+                      <span className="text-xs text-[var(--text-muted)]">
+                        Original video sound in mix ({originalVideoAudioVolumePercent}% — rest is your track)
+                      </span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={originalVideoAudioVolumePercent}
+                        onChange={(e) => setOriginalVideoAudioVolumePercent(Number(e.target.value))}
+                        className="w-full accent-indigo-500"
+                      />
+                    </label>
+                  )}
+                  <p className="text-xs text-[var(--text-muted)]">
+                    If the short has no audio, output uses only your file. At 0% original, behavior matches full
+                    replacement.
+                  </p>
+                </div>
+              )}
               <p className="text-xs text-[var(--text-muted)] mt-2">
                 If the short is shorter than your audio segment, enable loop to repeat the video until the audio ends.
                 Batch ZIP splits the selected audio range evenly across clips.

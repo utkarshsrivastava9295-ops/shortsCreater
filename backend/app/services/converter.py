@@ -882,13 +882,18 @@ def replace_video_audio(
     audio_start_sec: float | None = None,
     audio_end_sec: float | None = None,
     loop_video: bool = False,
+    mix_original_video_audio: bool = False,
+    original_video_audio_volume_percent: float = 20.0,
 ) -> Path:
     """
-    Replace video's audio with the given audio file.
+    Replace video's audio with the given audio file, or mix it with the video's original audio.
     - audio_start_sec: start position in the audio file (seconds).
     - audio_end_sec: if set and > start, use audio segment [start, end); overrides duration_sec for trim.
     - duration_sec: length of audio to use (after start) when end not set; for batch clip length.
     - loop_video: if True, loop video until the selected audio segment ends (video shorter than audio).
+    - mix_original_video_audio: if True and the short has an audio stream, mix original + replacement.
+    - original_video_audio_volume_percent: share of original video sound in the mix (0–100); the rest is the
+      replacement track. Ignored when not mixing or when the short has no audio (replacement only).
     """
     output_path.parent.mkdir(parents=True, exist_ok=True)
     vp = Path(video_path)
@@ -921,6 +926,12 @@ def replace_video_audio(
     if a_idx is None:
         raise RuntimeError(f"replace_video_audio: no audio stream in {ap.name}")
 
+    va_idx = pick_main_audio_stream_index(streams)
+    pct = max(0.0, min(100.0, float(original_video_audio_volume_percent)))
+    v_gain = pct / 100.0
+    r_gain = (100.0 - pct) / 100.0
+    do_mix = bool(mix_original_video_audio) and va_idx is not None and v_gain > 0
+
     a_start = max(0.0, float(audio_start_sec or 0))
     if audio_end_sec is not None and float(audio_end_sec) > a_start:
         a_dur = float(audio_end_sec) - a_start
@@ -931,7 +942,15 @@ def replace_video_audio(
 
     # Windows FFmpeg builds often misparse -map 0:0 (treat as -map 0 only → "Invalid argument").
     # Route streams through filter_complex and map only [labels] — no colon in -map argv.
-    fc = f"[0:{v_idx}]format=yuv420p,setsar=1[vout];[1:{a_idx}]anull[aout]"
+    if do_mix:
+        fc = (
+            f"[0:{v_idx}]format=yuv420p,setsar=1[vout];"
+            f"[0:{va_idx}]volume={v_gain}[aorig];"
+            f"[1:{a_idx}]volume={r_gain}[arepl];"
+            f"[aorig][arepl]amix=inputs=2:duration=shortest:normalize=0[aout]"
+        )
+    else:
+        fc = f"[0:{v_idx}]format=yuv420p,setsar=1[vout];[1:{a_idx}]anull[aout]"
 
     cmd = [get_ffmpeg_path(), "-y"]
     if loop_video:

@@ -126,6 +126,8 @@ def run_sync_convert(
     replace_audio_start_sec: float = 0,
     replace_audio_end_sec: float | None = None,
     loop_video_to_replace_audio: bool = False,
+    mix_original_video_audio: bool = False,
+    original_video_audio_volume_percent: float = 20.0,
     overlay_text: str | None = None,
     overlay_style: OverlayTextStyle | None = None,
 ):
@@ -243,7 +245,13 @@ def run_sync_convert(
             overlay_text_on_video(output_path, text_out, ot, width, height, style=st, fps=fps or 30)
             text_out.replace(output_path)
         if audio_path and audio_path.exists():
-            update("converting", "Replacing with selected audio...", 97)
+            update(
+                "converting",
+                "Mixing with original video sound..."
+                if mix_original_video_audio
+                else "Replacing with selected audio...",
+                97,
+            )
             replace_path = settings.output_dir / f"{job_id}_final.mp4"
             ra_start = max(0.0, float(replace_audio_start_sec or 0))
             ra_end = replace_audio_end_sec
@@ -255,6 +263,8 @@ def run_sync_convert(
                 audio_start_sec=ra_start if ra_start > 0 else None,
                 audio_end_sec=ra_end if ra_end is not None and ra_end > ra_start else None,
                 loop_video=loop_video_to_replace_audio,
+                mix_original_video_audio=mix_original_video_audio,
+                original_video_audio_volume_percent=original_video_audio_volume_percent,
             )
             replace_path.replace(output_path)
             audio_path.unlink(missing_ok=True)
@@ -291,6 +301,8 @@ def run_sync_batch(
     replace_audio_start_sec: float = 0,
     replace_audio_end_sec: float | None = None,
     loop_video_to_replace_audio: bool = False,
+    mix_original_video_audio: bool = False,
+    original_video_audio_volume_percent: float = 20.0,
     overlay_text: str | None = None,
     overlay_style: OverlayTextStyle | None = None,
 ):
@@ -505,6 +517,8 @@ def run_sync_batch(
                         audio_start_sec=audio_start if audio_start > 0 else None,
                         audio_end_sec=None,
                         loop_video=loop_video_to_replace_audio,
+                        mix_original_video_audio=mix_original_video_audio,
+                        original_video_audio_volume_percent=original_video_audio_volume_percent,
                     )
                 else:
                     replace_video_audio(
@@ -513,6 +527,8 @@ def run_sync_batch(
                         replace_path,
                         duration_sec=dur_clip,
                         loop_video=loop_video_to_replace_audio,
+                        mix_original_video_audio=mix_original_video_audio,
+                        original_video_audio_volume_percent=original_video_audio_volume_percent,
                     )
                 replace_path.replace(clip_mp4)
             step_progress += step_delta
@@ -590,6 +606,10 @@ class CreateShortRequest(BaseModel):
     replace_audio_start_sec: float = 0
     replace_audio_end_sec: float | None = None  # None = use audio until end of file
     loop_video_to_replace_audio: bool = False  # loop video to match selected audio length
+    mix_original_video_audio: bool = False  # mix short's original audio with replacement (if short has audio)
+    original_video_audio_volume_percent: float = Field(
+        20, ge=0, le=100
+    )  # loudness share for original video sound; remainder is the custom track
     # Optional text burned onto video (styled via Pillow + overlay)
     overlay_text: str | None = Field(None, max_length=500)
     overlay_text_color: str | None = None  # #RRGGBB
@@ -688,6 +708,8 @@ def _run_create_task(
                 replace_audio_start_sec=float(req.replace_audio_start_sec or 0),
                 replace_audio_end_sec=req.replace_audio_end_sec,
                 loop_video_to_replace_audio=bool(req.loop_video_to_replace_audio),
+                mix_original_video_audio=bool(req.mix_original_video_audio),
+                original_video_audio_volume_percent=float(req.original_video_audio_volume_percent),
                 overlay_text=req.overlay_text,
                 overlay_style=ostyle,
             )
@@ -713,6 +735,8 @@ def _run_create_task(
                 replace_audio_start_sec=float(req.replace_audio_start_sec or 0),
                 replace_audio_end_sec=req.replace_audio_end_sec,
                 loop_video_to_replace_audio=bool(req.loop_video_to_replace_audio),
+                mix_original_video_audio=bool(req.mix_original_video_audio),
+                original_video_audio_volume_percent=float(req.original_video_audio_volume_percent),
                 overlay_text=req.overlay_text,
                 overlay_style=ostyle,
             )
@@ -818,6 +842,8 @@ async def create_short_with_audio(
     replace_audio_start_sec: float = Form(0),
     replace_audio_end_sec: float | None = Form(None),
     loop_video_to_replace_audio: bool = Form(False),
+    mix_original_video_audio: bool = Form(False),
+    original_video_audio_volume_percent: float = Form(20),
     overlay_text: str | None = Form(None),
     overlay_text_color: str | None = Form(None),
     overlay_text_stroke_color: str | None = Form(None),
@@ -832,7 +858,7 @@ async def create_short_with_audio(
     overlay_text_shadow: bool = Form(True),
     audio: UploadFile | None = File(None),
 ):
-    """Create a short; if audio file is provided, it replaces the video audio."""
+    """Create a short; if audio file is provided, it replaces (or mixes with) the video audio."""
     parsed_clip_timestamps = None
     if clip_timestamps and clip_timestamps.strip():
         try:
@@ -865,6 +891,8 @@ async def create_short_with_audio(
         replace_audio_start_sec=replace_audio_start_sec,
         replace_audio_end_sec=replace_audio_end_sec,
         loop_video_to_replace_audio=loop_video_to_replace_audio,
+        mix_original_video_audio=mix_original_video_audio,
+        original_video_audio_volume_percent=max(0, min(100, float(original_video_audio_volume_percent))),
         overlay_text=(overlay_text.strip() or None) if overlay_text else None,
         overlay_text_color=overlay_text_color,
         overlay_text_stroke_color=overlay_text_stroke_color,
@@ -973,6 +1001,8 @@ async def create_short_from_upload(
     replace_audio_start_sec: float = Form(0),
     replace_audio_end_sec: float | None = Form(None),
     loop_video_to_replace_audio: bool = Form(False),
+    mix_original_video_audio: bool = Form(False),
+    original_video_audio_volume_percent: float = Form(20),
     overlay_text: str | None = Form(None),
     overlay_text_color: str | None = Form(None),
     overlay_text_stroke_color: str | None = Form(None),
@@ -1044,6 +1074,8 @@ async def create_short_from_upload(
             replace_audio_start_sec=replace_audio_start_sec,
             replace_audio_end_sec=replace_audio_end_sec,
             loop_video_to_replace_audio=loop_video_to_replace_audio,
+            mix_original_video_audio=mix_original_video_audio,
+            original_video_audio_volume_percent=max(0, min(100, float(original_video_audio_volume_percent))),
             overlay_text=(overlay_text.strip() or None) if overlay_text else None,
             overlay_text_color=overlay_text_color,
             overlay_text_stroke_color=overlay_text_stroke_color,
