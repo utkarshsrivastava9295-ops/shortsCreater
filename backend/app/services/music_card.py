@@ -28,16 +28,24 @@ def _draw_rounded_rect(draw, xy, radius, fill, outline=None):
     draw.pieslice([x2 - 2 * radius, y2 - 2 * radius, x2, y2], 0, 90, fill=fill, outline=outline)
 
 
-def _get_fonts():
+def _get_fonts(sample_text: str = "") -> tuple[ImageFont.ImageFont, ImageFont.ImageFont]:
+    from app.services.converter import overlay_font_path_for_text
+
+    fp = overlay_font_path_for_text(sample_text, "sans")
+    if fp:
+        try:
+            return ImageFont.truetype(fp, 36), ImageFont.truetype(fp, 22)
+        except OSError:
+            pass
     font_paths = [
         "arial.ttf",
         "C:/Windows/Fonts/arial.ttf",
         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     ]
-    for fp in font_paths:
+    for path in font_paths:
         try:
-            return ImageFont.truetype(fp, 36), ImageFont.truetype(fp, 22)
+            return ImageFont.truetype(path, 36), ImageFont.truetype(path, 22)
         except OSError:
             continue
     f = ImageFont.load_default()
@@ -167,9 +175,9 @@ def generate_music_card_png(
     _draw_visualizer(draw, box_x, box_y, box_size, viz_style or "bars", phase_or_heights)
 
     text_x = box_x + box_size + margin + 24
-    font_large, font_small = _get_fonts()
     song = (song or "Song").strip() or "Song"
     album = (album or "Album").strip() or "Album"
+    font_large, font_small = _get_fonts(f"{song}\n{album}")
     draw.text((text_x, card_height // 2 - 44), song, fill=(255, 255, 255, 255), font=font_large)
     draw.text((text_x, card_height // 2 + 4), album, fill=(180, 180, 200, 255), font=font_small)
 
