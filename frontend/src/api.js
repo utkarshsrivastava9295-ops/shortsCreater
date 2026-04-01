@@ -118,6 +118,13 @@ export const api = {
         form.append('replace_audio_end_sec', String(Number(opts.replace_audio_end_sec)))
       }
       form.append('loop_video_to_replace_audio', opts.loop_video_to_replace_audio ? 'true' : 'false')
+      form.append('mix_original_video_audio', opts.mix_original_video_audio ? 'true' : 'false')
+      form.append(
+        'original_video_audio_volume_percent',
+        String(
+          Math.min(100, Math.max(0, Number(opts.original_video_audio_volume_percent ?? 20)))
+        )
+      )
       if (opts.overlay_text != null && String(opts.overlay_text).trim()) {
         form.append('overlay_text', String(opts.overlay_text).trim().slice(0, 500))
         _appendOverlayStyleForm(form, opts)
@@ -163,6 +170,15 @@ export const api = {
     }
     if (opts.loop_video_to_replace_audio) {
       body.loop_video_to_replace_audio = true
+    }
+    if (opts.mix_original_video_audio) {
+      body.mix_original_video_audio = true
+    }
+    if (opts.original_video_audio_volume_percent != null && opts.original_video_audio_volume_percent !== '') {
+      body.original_video_audio_volume_percent = Math.min(
+        100,
+        Math.max(0, Number(opts.original_video_audio_volume_percent))
+      )
     }
     if (opts.overlay_text != null && String(opts.overlay_text).trim()) {
       body.overlay_text = String(opts.overlay_text).trim().slice(0, 500)
@@ -228,6 +244,13 @@ export const api = {
       form.append('replace_audio_end_sec', String(Number(opts.replace_audio_end_sec)))
     }
     form.append('loop_video_to_replace_audio', opts.loop_video_to_replace_audio ? 'true' : 'false')
+    form.append('mix_original_video_audio', opts.mix_original_video_audio ? 'true' : 'false')
+    form.append(
+      'original_video_audio_volume_percent',
+      String(
+        Math.min(100, Math.max(0, Number(opts.original_video_audio_volume_percent ?? 20)))
+      )
+    )
     if (opts.overlay_text != null && String(opts.overlay_text).trim()) {
       form.append('overlay_text', String(opts.overlay_text).trim().slice(0, 500))
       _appendOverlayStyleForm(form, opts)
